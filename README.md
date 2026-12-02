@@ -4,22 +4,15 @@ Plataforma web profissional inspirada no design e metodologia do **Webnode**, pr
 
 ---
 
-## 🎨 Identidade Visual e Recursos (Padrão Webnode)
+## 🎨 Identidade Visual (nova)
 
-- **Paleta de Cores Oficial Webnode**:
-  - Azul Primário: `#0066FF`
-  - Gradiente Webnode: `linear-gradient(135deg, #0057E0 0%, #00C4FF 100%)`
-  - Ciano Destaque: `#00C4FF`
-  - Azul Noturno / Sidebar: `#0A1628`
-  - Fundo Suave: `#F0F4FF`
-- **Ilustrações Vetoriais SVG**: Substituição completa dos placeholders antigos por gráficos vetoriais de alta definição (`/p1.svg`, `/p2.svg`, `/p3.svg`, `/p4.svg`, `/banner.svg`, `/students.svg`).
-- **Captação de Informações**: Barra de captação de título rápido na página inicial e assistente guiado em 4 etapas.
-- **Salvar & Compartilhar**:
-  - 🔗 **Link Oficial Único**: Página pública acessível em `/portfolio/:id` ou `/p/:id` para anexar em currículos e redes sociais.
-  - 📄 **Salvar em PDF**: Exportação profissional formatada para folha A4 com `@media print` que remove barras e botões durante a impressão.
-  - 📲 **Compartilhamento Social**: Botões diretos para WhatsApp e LinkedIn.
-- **Recuperação de Senha**: Fluxo completo de "Esqueceu a senha?" na página de login com tolerância a falhas.
-- **Catálogo Completo**: A aba "Todos" exibe todos os portfólios ativos (seus projetos publicados + modelos da comunidade).
+Linguagem editorial/experimental com gradientes atmosféricos — detalhes em **[REDESIGN.md](REDESIGN.md)**.
+
+- **Paleta**: preto `#08090D`, azul elétrico `#2455FF`, roxo `#873CFF`, magenta `#EC4BBE`, laranja `#FF572D`, amarelo `#FFC928` (variáveis CSS em `frontend/src/index.css`).
+- **Tipografia**: serifa expressiva (Instrument Serif) + sans moderna (Bricolage Grotesque).
+- **6 templates de portfólio** com identidades próprias, usando os dados reais do estudante: Editorial Experimental, Gradient Creative, Minimalista Premium, Digital Tech, Brutalist Art e Academic Modern.
+- **Salvar & Compartilhar**: link oficial (`/portfolio/:id` ou `/p/:id`), PDF via impressão (`@media print`), WhatsApp e LinkedIn.
+- **Recuperação de senha** e **catálogo** com filtros por categoria.
 
 ---
 
@@ -167,8 +160,8 @@ TechPortfolio-main/
 │   │   ├── services/              # Integração com API e persistência local
 │   │   ├── router.jsx             # Roteador SPA com suporte a rotas dinâmicas
 │   │   ├── App.jsx                # Layout mestre e proteção de rotas
-│   │   ├── App.css                # Estilos da interface
-│   │   └── index.css              # Variáveis de tema Webnode e resets
+│   │   ├── App.css                # Importa as folhas de estilo (styles/)
+│   │   └── index.css              # Design system: tokens e primitivos
 │   ├── index.html
 │   └── vite.config.js
 │

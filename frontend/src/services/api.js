@@ -216,6 +216,35 @@ export async function resetPassword(email, novaSenha) {
   };
 }
 
+// Campos extras opcionais (habilidades, template, autor...) vindos do backend, quando existirem.
+function extrasFromBackend(item) {
+  const extras = {};
+  if (Array.isArray(item.skills)) extras.skills = item.skills;
+  if (item.templateId) extras.templateId = item.templateId;
+  if (item.subtitulo || item.subtitle) extras.subtitle = item.subtitulo || item.subtitle;
+  if (item.instituicao || item.institution) extras.institution = item.instituicao || item.institution;
+  if (item.ano || item.year) extras.year = item.ano || item.year;
+  if (item.autor || item.author) extras.author = item.autor || item.author;
+  if (item.exibirEmail !== undefined || item.showEmail !== undefined) extras.showEmail = !!(item.exibirEmail ?? item.showEmail);
+  if (item.criadoEm) extras.criadoEm = item.criadoEm;
+  return extras;
+}
+
+function readLocalCreated() {
+  try {
+    return JSON.parse(localStorage.getItem('tp_created_portfolios') || '[]');
+  } catch {
+    return [];
+  }
+}
+
+// Portfólios criados neste navegador pelo usuário (filtra pelo autor quando conhecido).
+export function fetchMyPortfolios(user) {
+  const local = readLocalCreated().filter(p => p && p.title);
+  if (!user?.id) return local;
+  return local.filter(p => !p.author || String(p.author.id) === String(user.id));
+}
+
 // Fallback image helper
 function getThumbForCategory(cat, id = 1) {
   const thumbs = ['/p1.svg', '/p2.svg', '/p3.svg', '/p4.svg'];
@@ -246,6 +275,7 @@ export async function fetchPortfolios({ categoria, busca } = {}) {
           likes: item.curtidas ?? item.likes ?? 0,
           views: item.visualizacoes ?? item.views ?? 0,
           description: item.descricao || item.description || '',
+          ...extrasFromBackend(item),
         }));
       }
     }
@@ -316,6 +346,7 @@ export async function createPortfolio(data) {
   const novoLocal = {
     id: Date.now(),
     title: data.title,
+    subtitle: data.subtitle || '',
     description: data.description,
     category: data.category || 'Tecnologia',
     type: data.type || 'Projeto',
@@ -323,23 +354,34 @@ export async function createPortfolio(data) {
     likes: 0,
     views: 0,
     skills: data.skills || [],
-    templateId: data.templateId || 'webnode-blue',
+    templateId: data.templateId || 'editorial',
+    institution: data.institution || '',
+    year: data.year || '',
+    author: data.author || null,
+    showEmail: !!data.showEmail,
     criadoEm: new Date().toISOString(),
   };
 
   // Salva no localStorage para persistência imediata
-  try {
-    const saved = JSON.parse(localStorage.getItem('tp_created_portfolios') || '[]');
-    saved.unshift(novoLocal);
-    localStorage.setItem('tp_created_portfolios', JSON.stringify(saved));
-  } catch (e) {
-    console.warn('Erro ao salvar portfólio no localStorage:', e);
-  }
+  const persistLocal = (item) => {
+    try {
+      const saved = readLocalCreated().filter(p => String(p.id) !== String(item.id));
+      saved.unshift(item);
+      localStorage.setItem('tp_created_portfolios', JSON.stringify(saved));
+    } catch (e) {
+      console.warn('Erro ao salvar portfólio no localStorage:', e);
+    }
+  };
+  persistLocal(novoLocal);
 
   // Prepend em memória
   PORTFOLIOS.unshift(novoLocal);
 
   try {
+    // Imagens enviadas (data URL) ficam só no navegador: são grandes demais para o corpo da requisição.
+    const thumbForApi = data.thumb && !String(data.thumb).startsWith('data:') && !String(data.thumb).startsWith('blob:')
+      ? data.thumb
+      : undefined;
     const res = await fetch(`${API_BASE}/portfolios`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -348,11 +390,36 @@ export async function createPortfolio(data) {
         descricao: data.description,
         categoria: data.category,
         tipo: data.type,
-        thumb: data.thumb,
+        thumb: thumbForApi,
+        // Campos extras (opcionais) para que os templates tenham dados reais também no servidor
+        subtitulo: data.subtitle || '',
+        skills: data.skills || [],
+        templateId: data.templateId || 'editorial',
+        instituicao: data.institution || '',
+        ano: data.year || '',
+        autor: data.author || null,
+        exibirEmail: !!data.showEmail,
       }),
     });
     if (res.ok) {
-      return await res.json();
+      const created = await res.json();
+      const backendId = created?.portfolio?.id;
+      if (backendId && String(backendId) !== String(novoLocal.id)) {
+        // O backend gerou outro id: mantém o registro local completo sob o id oficial,
+        // para que o link público /portfolio/:id encontre habilidades, template e autor.
+        const synced = { ...novoLocal, id: backendId };
+        try {
+          const saved = readLocalCreated().filter(p => String(p.id) !== String(novoLocal.id) && String(p.id) !== String(backendId));
+          saved.unshift(synced);
+          localStorage.setItem('tp_created_portfolios', JSON.stringify(saved));
+        } catch (e) {
+          console.warn('Erro ao sincronizar id do portfólio:', e);
+        }
+        const mem = PORTFOLIOS.findIndex(p => p.id === novoLocal.id);
+        if (mem >= 0) PORTFOLIOS[mem] = synced;
+        return { ...created, portfolio: { ...synced } };
+      }
+      return { ...created, portfolio: { ...novoLocal, ...(created.portfolio || {}), ...novoLocal } };
     }
   } catch (error) {
     console.warn('Backend indisponível ao salvar portfólio:', error);
@@ -388,6 +455,7 @@ export async function fetchPortfolioById(id) {
         likes: item.curtidas ?? item.likes ?? 0,
         views: item.visualizacoes ?? item.views ?? 0,
         description: item.descricao || item.description || '',
+        ...extrasFromBackend(item),
       };
     }
   } catch (err) {
@@ -437,5 +505,44 @@ export async function fetchUsuario() {
       }
     }
     return null;
+  }
+}
+
+/**
+ * Atualiza os dados acadêmicos do perfil (instituição, curso, ano/série, cidade, bio).
+ * Se a API estiver indisponível, mantém a alteração apenas no navegador.
+ */
+export async function updateProfile(fields, currentUser) {
+  const allowed = ['instituicao', 'curso', 'anoSerie', 'cidade', 'bio'];
+  const changes = {};
+  allowed.forEach(k => { if (fields[k] !== undefined) changes[k] = String(fields[k]).trim(); });
+
+  const saveLocal = () => {
+    const merged = { ...(currentUser || {}), ...changes };
+    try {
+      const cache = JSON.parse(localStorage.getItem('tp_users_cache') || '[]');
+      const idx = cache.findIndex(u => u.email && merged.email && u.email.toLowerCase() === merged.email.toLowerCase());
+      if (idx >= 0) {
+        cache[idx] = { ...cache[idx], ...changes };
+        localStorage.setItem('tp_users_cache', JSON.stringify(cache));
+      }
+    } catch { /* cache indisponível */ }
+    return merged;
+  };
+
+  try {
+    const token = localStorage.getItem('tp_token');
+    if (!token) return { usuario: saveLocal(), local: true };
+    const res = await fetch(`${API_BASE}/auth/perfil`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(changes),
+    });
+    if (!res.ok) throw new Error('Falha ao salvar perfil');
+    const data = await res.json();
+    saveLocal();
+    return { usuario: { ...(currentUser || {}), ...data.usuario }, local: false };
+  } catch {
+    return { usuario: saveLocal(), local: true };
   }
 }

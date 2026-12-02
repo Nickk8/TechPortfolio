@@ -1,191 +1,282 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate } from '../router';
 import { useAuth } from '../context/AuthContext';
 import PortfolioCard from '../components/PortfolioCard';
-import { fetchPortfolios, fetchUsuario } from '../services/api';
+import Icon from '../components/Icon';
+import { Orbs, EmptyState } from '../components/Art';
+import { fetchPortfolios, fetchUsuario, fetchMyPortfolios, updateProfile } from '../services/api';
+import { initialsOf } from '../lib/portfolioModel';
 
-/* Webnode-style profile banner SVG */
-function BannerSVG() {
+const GRADE_SUGGESTIONS = ['1º Ano', '2º Ano', '3º Ano', '4º Ano', 'Concluinte', 'Egresso'];
+
+function EditProfileDialog({ usuario, onClose, onSaved }) {
+  const [form, setForm] = useState({
+    instituicao: usuario.instituicao || '',
+    curso: usuario.curso || '',
+    anoSerie: usuario.anoSerie || '',
+    cidade: usuario.cidade || '',
+    bio: usuario.bio || '',
+  });
+  const [saving, setSaving] = useState(false);
+  const firstRef = useRef(null);
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    const previous = document.activeElement;
+    firstRef.current?.focus();
+    document.body.style.overflow = 'hidden';
+    function onKey(e) {
+      if (e.key === 'Escape') onClose();
+      if (e.key === 'Tab' && dialogRef.current) {
+        const items = dialogRef.current.querySelectorAll('button, input, textarea, select, [href]');
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+      previous?.focus?.();
+    };
+  }, [onClose]);
+
+  const set = key => e => setForm(prev => ({ ...prev, [key]: e.target.value }));
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setSaving(true);
+    const result = await updateProfile(form, usuario);
+    setSaving(false);
+    onSaved(result.usuario);
+  }
+
   return (
-    <svg width="100%" height="100%" viewBox="0 0 800 180" preserveAspectRatio="xMidYMid slice" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="bannerGrad" x1="0" y1="0" x2="800" y2="180" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#0057E0"/>
-          <stop offset="50%" stopColor="#0073FF"/>
-          <stop offset="100%" stopColor="#00C4FF"/>
-        </linearGradient>
-      </defs>
-      <rect width="800" height="180" fill="url(#bannerGrad)"/>
-      {/* Decorative circles */}
-      <circle cx="680" cy="-20" r="160" fill="rgba(255,255,255,0.06)"/>
-      <circle cx="750" cy="100" r="90" fill="rgba(255,255,255,0.04)"/>
-      <circle cx="100" cy="180" r="120" fill="rgba(255,255,255,0.05)"/>
-      {/* Grid dots */}
-      {[0,1,2,3,4,5,6,7].map(col =>
-        [0,1,2,3].map(row => (
-          <circle
-            key={`${col}-${row}`}
-            cx={400 + col * 40 - 140}
-            cy={40 + row * 40}
-            r="1.5"
-            fill="rgba(255,255,255,0.15)"
-          />
-        ))
-      )}
-      {/* Floating cards mockup */}
-      <rect x="560" y="30" width="80" height="56" rx="10" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.2)" strokeWidth="1"/>
-      <rect x="568" y="38" width="64" height="28" rx="5" fill="rgba(255,255,255,0.08)"/>
-      <rect x="568" y="72" width="40" height="4" rx="2" fill="rgba(255,255,255,0.4)"/>
-      <rect x="568" y="80" width="28" height="3" rx="1.5" fill="rgba(255,255,255,0.25)"/>
-      <rect x="654" y="50" width="68" height="48" rx="10" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.18)" strokeWidth="1"/>
-      <rect x="662" y="58" width="52" height="22" rx="4" fill="rgba(255,255,255,0.08)"/>
-      <rect x="662" y="85" width="36" height="4" rx="2" fill="rgba(255,255,255,0.4)"/>
-    </svg>
+    <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" ref={dialogRef}>
+        <div className="modal-head">
+          <div>
+            <p className="eyebrow">Perfil do estudante</p>
+            <h2 id="edit-profile-title" className="modal-title">Editar <em>perfil</em></h2>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><Icon name="close" size={18} /></button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="modal-form">
+          <div className="field">
+            <label className="field-label" htmlFor="ep-inst">Instituição</label>
+            <input id="ep-inst" ref={firstRef} className="input" type="text" maxLength={150} placeholder="Ex.: IFCE, SENAI, Colégio Estadual…" value={form.instituicao} onChange={set('instituicao')} />
+          </div>
+          <div className="wiz-grid-2">
+            <div className="field">
+              <label className="field-label" htmlFor="ep-curso">Curso</label>
+              <input id="ep-curso" className="input" type="text" maxLength={120} placeholder="Ex.: Técnico em Informática" value={form.curso} onChange={set('curso')} />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="ep-ano">Ano / Série</label>
+              <input id="ep-ano" className="input" type="text" list="ep-ano-list" maxLength={40} placeholder="Selecione ou digite" value={form.anoSerie} onChange={set('anoSerie')} />
+              <datalist id="ep-ano-list">{GRADE_SUGGESTIONS.map(g => <option key={g} value={g} />)}</datalist>
+            </div>
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="ep-cidade">Cidade</label>
+            <input id="ep-cidade" className="input" type="text" maxLength={80} placeholder="Ex.: Fortaleza - CE" value={form.cidade} onChange={set('cidade')} />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="ep-bio">Sobre você</label>
+            <textarea id="ep-bio" className="textarea" rows={4} maxLength={400} placeholder="Conte em poucas linhas quem você é e o que gosta de criar." value={form.bio} onChange={set('bio')} />
+            <span className="field-hint">{form.bio.length}/400</span>
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn btn--ghost" onClick={onClose}>Cancelar</button>
+            <button type="submit" id="btn-salvar-perfil" className={`btn btn--primary${saving ? ' is-loading' : ''}`} disabled={saving}>
+              {saving ? <><span className="spinner" /> Salvando…</> : <><Icon name="check" size={16} stroke={2.6} /> Salvar alterações</>}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 
 function UsuarioPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
+  const [editing, setEditing] = useState(false);
+  const [savedNote, setSavedNote] = useState('');
   const [usuario, setUsuario] = useState(user || { nome: 'Visitante', username: 'usuario' });
-  const [portfolios, setPortfolios] = useState([]);
+  const [mine, setMine] = useState([]);
+  const [community, setCommunity] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (user) {
-      setUsuario(user);
-    }
-    fetchUsuario().then(data => {
-      if (data) setUsuario(data);
-    });
+    if (user) setUsuario(user);
+    let current = true;
+    fetchUsuario().then(data => { if (current && data) setUsuario(data); });
+    const own = fetchMyPortfolios(user);
+    setMine(own);
     fetchPortfolios().then(data => {
-      if (data) setPortfolios(data.slice(0, 4));
-    });
+      if (!current) return;
+      const ownIds = new Set(own.map(p => String(p.id)));
+      setCommunity((data || []).filter(p => !ownIds.has(String(p.id))).slice(0, 3));
+      setLoading(false);
+    }).catch(() => current && setLoading(false));
+    return () => { current = false; };
   }, [user]);
 
-  const initials = usuario.nome
-    ? usuario.nome
-        .split(' ')
-        .filter(Boolean)
-        .map(n => n[0])
-        .slice(0, 2)
-        .join('')
-        .toUpperCase()
-    : 'U';
+  const initials = initialsOf(usuario.nome);
 
   const extras = [
-    { label: 'Instituição', value: usuario.instituicao },
-    { label: 'Curso', value: usuario.curso },
-    { label: 'Ano / Série', value: usuario.anoSerie },
-    { label: 'Cidade', value: usuario.cidade },
-  ].filter(item => item.value);
+    { label: 'Instituição', value: usuario.instituicao, icon: 'cap' },
+    { label: 'Curso', value: usuario.curso, icon: 'file' },
+    { label: 'Ano / Série', value: usuario.anoSerie, icon: 'star' },
+    { label: 'Cidade', value: usuario.cidade, icon: 'pin' },
+  ];
+  const isCustomer = Boolean(user);
+
+  function handleSaved(updated) {
+    setUsuario(updated);
+    updateUser(updated);
+    setEditing(false);
+    setSavedNote('Perfil atualizado.');
+    setTimeout(() => setSavedNote(''), 3500);
+  }
+
+  // Habilidades agregadas dos portfólios do próprio estudante (dados reais).
+  const skills = useMemo(() => {
+    const counts = new Map();
+    mine.forEach(p => (p.skills || []).forEach(s => counts.set(s, (counts.get(s) || 0) + 1)));
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).map(([s]) => s);
+  }, [mine]);
+
+  const totalLikes = mine.reduce((s, p) => s + (Number(p.likes) || 0), 0);
+  const totalViews = mine.reduce((s, p) => s + (Number(p.views) || 0), 0);
 
   return (
-    <div className="page-container animate-fade-in">
-      {/* Profile Card */}
-      <div className="profile-card">
-        <div className="profile-banner">
-          <BannerSVG />
+    <div className="page-container">
+      {savedNote && <p className="toast" role="status">{savedNote}</p>}
+      {editing && <EditProfileDialog usuario={usuario} onClose={() => setEditing(false)} onSaved={handleSaved} />}
+      {/* ── Cartão de perfil ── */}
+      <section className="profile">
+        <div className="profile-banner" aria-hidden="true">
+          <Orbs variant="sunset" className="profile-orbs" />
+          <svg className="profile-art" viewBox="0 0 600 220" preserveAspectRatio="xMidYMid slice" fill="none">
+            <circle cx="470" cy="110" r="74" fill="#2455FF" />
+            <path d="M380 220a110 110 0 0 1 220 0z" fill="#FFC928" />
+            <circle cx="300" cy="60" r="34" fill="#FF572D" />
+            <path d="M40 150q24-30 48 0t48 0 48 0" stroke="#fff" strokeWidth="4" strokeLinecap="round" opacity=".85" />
+            <circle cx="540" cy="40" r="16" stroke="#fff" strokeWidth="2" />
+          </svg>
         </div>
 
-        <div className="profile-info-section">
-          <div className="profile-avatar-wrap">
-            <div className="profile-avatar">{initials}</div>
+        <div className="profile-main">
+          <div className="profile-avatar" aria-hidden="true"><span>{initials}</span></div>
+
+          <div className="profile-id">
+            <p className="eyebrow">Perfil do estudante</p>
+            <h1 className="display profile-name">{usuario.nome}</h1>
+            <p className="profile-meta">
+              <span className="profile-handle">@{usuario.username}</span>
+              {usuario.email && <><span aria-hidden="true">·</span><span>{usuario.email}</span></>}
+              {usuario.papel && <span className="tag">{usuario.papel}</span>}
+            </p>
+            {usuario.bio && <p className="profile-bio">{usuario.bio}</p>}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-            <div>
-              <h1 className="profile-name">{usuario.nome}</h1>
-              <div className="profile-meta">
-                <span style={{ color: 'var(--primary)' }}>@{usuario.username}</span>
-                {usuario.email && (
-                  <>
-                    <span>•</span>
-                    <span>{usuario.email}</span>
-                  </>
-                )}
-              </div>
-              {usuario.bio && <p className="profile-bio">{usuario.bio}</p>}
-            </div>
-            <button
-              onClick={() => navigate('/criar')}
-              style={{
-                height: 38,
-                padding: '0 18px',
-                background: 'var(--primary-gradient)',
-                color: '#fff',
-                border: 'none',
-                borderRadius: 10,
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: 'pointer',
-                boxShadow: '0 4px 14px rgba(0,102,255,0.3)',
-                transition: 'all 0.2s',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              + Novo portfólio
+          <div className="profile-actions">
+            {isCustomer && (
+              <button type="button" id="btn-editar-perfil" onClick={() => setEditing(true)} className="btn btn--ghost">
+                <Icon name="edit" size={16} /> Editar perfil
+              </button>
+            )}
+            <button type="button" id="btn-novo-portfolio" onClick={() => navigate('/criar')} className="btn btn--sun">
+              <Icon name="plus" size={16} stroke={2.4} /> Novo portfólio
             </button>
           </div>
         </div>
 
-        {extras.length > 0 && (
-          <div className="profile-stats-row">
-            {extras.map(item => (
-              <div className="stat-item" key={item.label}>
-                <span className="stat-label">{item.label}</span>
-                <span className="stat-value">{item.value}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Portfolios Section */}
-      <div className="section-header">
-        <div>
-          <h2 className="section-title">Meus portfólios</h2>
-          <p className="section-subtitle">Projetos e trabalhos publicados.</p>
-        </div>
-        {portfolios.length > 0 && (
-          <Link to="/portfolios" id="link-ver-todos" className="section-link">
-            Ver todos →
-          </Link>
-        )}
-      </div>
-
-      {portfolios.length > 0 ? (
-        <div className="portfolio-grid">
-          {portfolios.map(p => (
-            <PortfolioCard key={p.id} portfolio={p} />
+        <dl className="profile-facts">
+          {extras.map(item => (
+            <div className="fact" key={item.label}>
+              <span className="fact-icon"><Icon name={item.icon} size={16} /></span>
+              <dt>{item.label}</dt>
+              <dd>
+                {item.value || (isCustomer
+                  ? <button type="button" className="fact-add" onClick={() => setEditing(true)}>+ Adicionar</button>
+                  : <span className="muted">—</span>)}
+              </dd>
+            </div>
           ))}
+        </dl>
+      </section>
+
+      {/* ── Resumo + habilidades ── */}
+      <section className="profile-grid">
+        <div className="profile-numbers">
+          <div><strong>{mine.length}</strong><span>portfólios</span></div>
+          <div><strong>{totalLikes}</strong><span>curtidas</span></div>
+          <div><strong>{totalViews}</strong><span>visualizações</span></div>
         </div>
-      ) : (
-        <div className="profile-card">
-          <div className="empty-state">
-            {/* Webnode-style empty state illustration */}
-            <div style={{ marginBottom: 20 }}>
-              <svg width="80" height="80" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <circle cx="40" cy="40" r="40" fill="#E8F2FF"/>
-                <rect x="20" y="24" width="40" height="30" rx="6" fill="#B8D4FF" stroke="#0066FF" strokeWidth="1.5"/>
-                <rect x="26" y="30" width="28" height="4" rx="2" fill="#0066FF" opacity="0.5"/>
-                <rect x="26" y="38" width="20" height="3" rx="1.5" fill="#0066FF" opacity="0.35"/>
-                <circle cx="40" cy="62" r="8" fill="#0066FF" opacity="0.1"/>
-                <path d="M36 62h8M40 58v8" stroke="#0066FF" strokeWidth="2" strokeLinecap="round"/>
-              </svg>
-            </div>
-            <h3>Você ainda não criou nenhum portfólio</h3>
-            <p>Comece agora, leva poucos minutos.</p>
-            <button
-              id="btn-criar-primeiro"
-              type="button"
-              className="btn-primary"
-              style={{ marginTop: 20, width: 'auto', padding: '0 28px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              onClick={() => navigate('/criar')}
-            >
-              Criar meu primeiro portfólio →
-            </button>
+
+        <div className="profile-skills card">
+          <p className="eyebrow">Habilidades</p>
+          {skills.length > 0 ? (
+            <ul className="skill-cloud">
+              {skills.map((s, i) => <li key={s} className={`skill-pill k${i % 4}`}>{s}</li>)}
+            </ul>
+          ) : (
+            <p className="muted">As habilidades escolhidas nos seus portfólios aparecem aqui.</p>
+          )}
+        </div>
+      </section>
+
+      {/* ── Meus portfólios ── */}
+      <section className="block">
+        <div className="section-head">
+          <div>
+            <p className="eyebrow">Projetos e trabalhos publicados</p>
+            <h2 className="display section-title"><span className="light">Meus</span> <em>portfólios</em></h2>
           </div>
+          {mine.length > 0 && (
+            <Link to="/portfolios" id="link-ver-todos" className="text-link text-link--light">
+              Ver galeria <Icon name="arrowRight" size={15} />
+            </Link>
+          )}
         </div>
+
+        {mine.length > 0 ? (
+          <div className="portfolio-grid">
+            {mine.slice(0, 6).map((p, i) => <PortfolioCard key={p.id} portfolio={p} index={i} />)}
+          </div>
+        ) : (
+          <EmptyState
+            title="Você ainda não criou nenhum portfólio"
+            text="Comece agora — leva poucos minutos e você já sai com um link para compartilhar."
+            action={
+              <button id="btn-criar-primeiro" type="button" className="btn btn--primary" onClick={() => navigate('/criar')}>
+                Criar meu primeiro portfólio <Icon name="arrowRight" size={16} className="btn-arrow" />
+              </button>
+            }
+          />
+        )}
+      </section>
+
+      {/* ── Inspiração ── */}
+      {!loading && community.length > 0 && (
+        <section className="block">
+          <div className="section-head">
+            <div>
+              <p className="eyebrow">Da comunidade</p>
+              <h2 className="display section-title"><span className="light">Para se</span> <em>inspirar</em></h2>
+            </div>
+            <Link to="/portfolios" className="text-link text-link--light">Ver todos <Icon name="arrowRight" size={15} /></Link>
+          </div>
+          <div className="portfolio-grid">
+            {community.map((p, i) => <PortfolioCard key={p.id} portfolio={p} index={i} />)}
+          </div>
+        </section>
       )}
     </div>
   );

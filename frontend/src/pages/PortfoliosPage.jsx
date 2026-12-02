@@ -1,11 +1,29 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { Link } from '../router';
 import PortfolioCard from '../components/PortfolioCard';
+import Icon from '../components/Icon';
+import { EmptyState } from '../components/Art';
 import { fetchPortfolios } from '../services/api';
+import { categoryMeta } from '../lib/portfolioModel';
 
-const CATEGORIES = ['Todos', 'Tecnologia', 'Pesquisa acadêmica', 'Design'];
+const CATEGORIES = ['Todos', 'Tecnologia', 'Pesquisa acadêmica', 'Design', 'Inovação'];
+
+const SORTS = [
+  { id: 'recentes', label: 'Mais recentes' },
+  { id: 'curtidas', label: 'Mais curtidos' },
+  { id: 'vistos', label: 'Mais vistos' },
+];
+
+function sortList(list, sort) {
+  const copy = [...list];
+  if (sort === 'curtidas') return copy.sort((a, b) => (b.likes || 0) - (a.likes || 0));
+  if (sort === 'vistos') return copy.sort((a, b) => (b.views || 0) - (a.views || 0));
+  return copy; // "recentes": a API já devolve os mais novos no topo
+}
 
 function PortfoliosPage({ searchValue }) {
   const [activeFilter, setActiveFilter] = useState('Todos');
+  const [sort, setSort] = useState('recentes');
   const [portfolios, setPortfolios] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -28,79 +46,89 @@ function PortfoliosPage({ searchValue }) {
     };
   }, [activeFilter, searchValue]);
 
-  const filtered = portfolios;
+  const filtered = useMemo(() => sortList(portfolios, sort), [portfolios, sort]);
 
   return (
-    <div className="page-container animate-fade-in">
-      {/* ── Page Header ── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 24, flexWrap: 'wrap' }}>
+    <div className="page-container">
+      <header className="page-head">
         <div>
-          <h1 className="page-title">Explorar Portfólios Webnode</h1>
-          <p className="page-subtitle">Navegue pelos trabalhos publicados pela comunidade com estética profissional.</p>
+          <p className="eyebrow anim-up">Galeria da comunidade</p>
+          <h1 className="display page-title anim-up" style={{ '--i': 1 }}>
+            <span className="light">Explorar</span> <span className="bold">portfólios</span>
+          </h1>
+          <p className="page-lead anim-up" style={{ '--i': 2 }}>
+            Trabalhos publicados por estudantes — de tecnologia a pesquisa, design e inovação.
+          </p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <span style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            background: '#E8F2FF',
-            color: 'var(--primary)',
-            padding: '6px 14px',
-            borderRadius: 20,
-            fontSize: 12.5,
-            fontWeight: 700,
-          }}>
-            📁 {filtered.length} portfólios ativos
+        <div className="page-head-side anim-up" style={{ '--i': 3 }}>
+          <span className="count-pill" aria-live="polite">
+            <strong>{loading ? '–' : filtered.length}</strong> portfólios ativos
           </span>
+          <Link to="/criar" className="btn btn--sun">
+            <Icon name="plus" size={16} stroke={2.4} /> Criar o meu
+          </Link>
+        </div>
+      </header>
+
+      {/* ── Filtros ── */}
+      <div className="filters" role="toolbar" aria-label="Filtros do catálogo">
+        <div className="filters-chips">
+          {CATEGORIES.map(cat => (
+            <button
+              key={cat}
+              id={`filter-${cat.toLowerCase().replace(/\s+/g, '-')}`}
+              type="button"
+              className={`chip filter-chip${activeFilter === cat ? ' is-active' : ''}`}
+              aria-pressed={activeFilter === cat}
+              onClick={() => setActiveFilter(cat)}
+              style={cat !== 'Todos' ? { '--dot': categoryMeta(cat).accent } : undefined}
+            >
+              {cat !== 'Todos' && <i className="chip-dot" aria-hidden="true" />}
+              {cat}
+            </button>
+          ))}
+        </div>
+        <div className="filters-sort">
+          <label htmlFor="btn-ordenar" className="sr-only">Ordenar por</label>
+          <Icon name="sort" size={16} />
+          <select id="btn-ordenar" className="select select--sm" value={sort} onChange={e => setSort(e.target.value)}>
+            {SORTS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
         </div>
       </div>
 
-      {/* ── Category Filters (Webnode Pills) ── */}
-      <div className="portfolios-filters">
-        {CATEGORIES.map(cat => (
-          <button
-            key={cat}
-            id={`filter-${cat.toLowerCase().replace(/\s+/g, '-')}`}
-            className={`filter-chip${activeFilter === cat ? ' active' : ''}`}
-            onClick={() => setActiveFilter(cat)}
-          >
-            {cat}
-          </button>
-        ))}
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-          <button
-            id="btn-ordenar"
-            className="filter-chip"
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <svg width="14" height="14" fill="none" viewBox="0 0 24 24">
-              <path d="M3 6h18M7 12h10M11 18h2" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-            </svg>
-            Mais Recentes
-          </button>
-        </div>
-      </div>
+      {searchValue && (
+        <p className="search-note">Resultados para <strong>“{searchValue}”</strong></p>
+      )}
 
-      {/* ── Portfolio Grid ── */}
+      {/* ── Grid ── */}
       {loading ? (
-        <div style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
-          <div style={{ fontSize: 24, marginBottom: 8 }}>⚡</div>
-          <p>Carregando catálogo de portfólios...</p>
+        <div className="portfolio-grid" aria-busy="true" aria-label="Carregando catálogo">
+          {[0, 1, 2, 3, 4, 5].map(i => (
+            <div key={i} className={`pcard-skeleton${i === 0 ? ' pcard-skeleton--feature' : ''}`}>
+              <div className="skeleton pcard-skeleton-media" />
+              <div className="skeleton pcard-skeleton-line" />
+              <div className="skeleton pcard-skeleton-line short" />
+            </div>
+          ))}
         </div>
       ) : filtered.length > 0 ? (
-        <div className="portfolio-grid">
-          {filtered.map(p => (
-            <PortfolioCard key={p.id} portfolio={p} />
+        <div className="portfolio-grid portfolio-grid--gallery">
+          {filtered.map((p, i) => (
+            <PortfolioCard
+              key={p.id}
+              portfolio={p}
+              index={i}
+              variant={filtered.length > 4 && (i === 0 || i % 7 === 5) ? 'feature' : 'default'}
+            />
           ))}
         </div>
       ) : (
-        <div className="profile-card">
-          <div className="empty-state">
-            <div className="empty-state-icon">📂</div>
-            <h3>Nenhum portfólio encontrado</h3>
-            <p>Tente selecionar outra categoria ou realize uma busca diferente.</p>
-          </div>
-        </div>
+        <EmptyState
+          title="Nenhum portfólio encontrado"
+          text="Tente outra categoria ou faça uma busca diferente."
+          action={<button type="button" className="btn btn--ghost" onClick={() => setActiveFilter('Todos')}>Limpar filtros</button>}
+        />
       )}
     </div>
   );

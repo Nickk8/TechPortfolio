@@ -1,5 +1,11 @@
-import { useNavigate } from '../router';
+import { useNavigate, Link } from '../router';
 import { useAuth } from '../context/AuthContext';
+import Icon from './Icon';
+import { LogoMark } from './Logo';
+
+// Edite aqui os dados de contato exibidos no rodapé.
+const CONTACT_EMAIL = '[SEU E-MAIL]';
+const CONTACT_PHONE = '[SEU TELEFONE]';
 
 function Footer() {
   const navigate = useNavigate();
@@ -12,69 +18,56 @@ function Footer() {
 
   return (
     <footer className="app-footer">
+      <div className="footer-glow" aria-hidden="true" />
       <div className="footer-container">
-        {/* Brand */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{
-            width: 36, height: 36, borderRadius: 10,
-            background: 'var(--primary-gradient)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: '0 4px 14px rgba(0,102,255,0.4)',
-          }}>
-            <svg width="18" height="18" viewBox="0 0 26 26" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M5 20L10 7l5 10 4-7 2 4" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
+        <div className="footer-brand">
+          <div className="footer-brand-row">
+            <LogoMark size={44} />
+            <div>
+              <div className="footer-brand-name">TechPortfolio</div>
+              <div className="footer-brand-sub">Seu trabalho merece um palco.</div>
+            </div>
           </div>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>Meu Portfólio</div>
-            <div style={{ fontSize: 11.5, color: '#8BA3C7' }}>Seu espaço criativo</div>
-          </div>
+          <Link to="/criar" className="btn btn--light btn--sm">
+            Criar portfólio <Icon name="arrowRight" size={16} className="btn-arrow" />
+          </Link>
         </div>
 
-        {/* Links */}
-        <div className="footer-col">
+        <nav className="footer-col" aria-label="Plataforma">
           <h4 className="footer-col-title">Plataforma</h4>
-          <p className="footer-col-desc">Criar portfólio</p>
-          <p className="footer-col-desc">Explorar</p>
-          <p className="footer-col-desc">Ajuda</p>
-        </div>
+          <Link to="/criar" className="footer-link">Criar portfólio</Link>
+          <Link to="/portfolios" className="footer-link">Explorar galeria</Link>
+          <Link to="/inicio" className="footer-link">Como funciona</Link>
+          <a href="/inicio#faq" className="footer-link">Ajuda</a>
+        </nav>
 
-        {/* Contato */}
         <div className="footer-col">
           <h4 className="footer-col-title">Contato</h4>
-          <p className="footer-col-desc">[SEU E-MAIL]</p>
-          <p className="footer-col-desc">[SEU TELEFONE]</p>
+          <p className="footer-col-desc">{CONTACT_EMAIL}</p>
+          <p className="footer-col-desc">{CONTACT_PHONE}</p>
         </div>
 
-        {/* Redes sociais */}
         <div className="footer-col footer-socials-col">
           <h4 className="footer-col-title">Redes sociais</h4>
           <div className="footer-social-chips">
-            <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" className="social-chip">Instagram</a>
-            <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" className="social-chip">LinkedIn</a>
-            <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="social-chip">GitHub</a>
+            <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" className="social-chip">Instagram <Icon name="arrowUpRight" size={13} /></a>
+            <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" className="social-chip">LinkedIn <Icon name="arrowUpRight" size={13} /></a>
+            <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="social-chip">GitHub <Icon name="arrowUpRight" size={13} /></a>
           </div>
         </div>
 
-        {/* Logout */}
         <div className="footer-logout-col">
-          <button
-            type="button"
-            id="footer-btn-sair"
-            className="footer-sair-btn"
-            onClick={handleLogout}
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <svg width="15" height="15" fill="none" viewBox="0 0 24 24">
-              <path d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-            Sair
+          <button type="button" id="footer-btn-sair" className="btn btn--ghost btn--sm" onClick={handleLogout}>
+            <Icon name="logout" size={16} /> Sair
           </button>
         </div>
       </div>
 
-      {/* Webnode-style gradient bottom bar */}
-      <div className="footer-bottom-bar" />
+      <div className="footer-wordmark" aria-hidden="true">TechPortfolio</div>
+      <div className="footer-bottom">
+        <span>© {new Date().getFullYear()} TechPortfolio</span>
+        <span>Feito para estudantes que constroem o futuro.</span>
+      </div>
     </footer>
   );
 }

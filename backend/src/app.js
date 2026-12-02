@@ -139,7 +139,7 @@ app.get('/api/portfolios/:id', (req, res) => {
 
 // POST create portfolio
 app.post('/api/portfolios', (req, res) => {
-    const { titulo, descricao, categoria, tipo, thumb } = req.body;
+    const { titulo, descricao, categoria, tipo, thumb, subtitulo, skills, templateId, instituicao, ano, autor, exibirEmail } = req.body;
 
     if (!titulo) {
         return res.status(400).json({ erro: 'Título é obrigatório.' });
@@ -155,6 +155,14 @@ app.post('/api/portfolios', (req, res) => {
         curtidas: 0,
         visualizacoes: 0,
         criadoEm: new Date().toISOString(),
+        // Campos opcionais usados pelos templates de portfólio (retrocompatíveis)
+        subtitulo: subtitulo || '',
+        skills: Array.isArray(skills) ? skills.slice(0, 30).map(String) : [],
+        templateId: templateId || null,
+        instituicao: instituicao || '',
+        ano: ano || '',
+        autor: autor && typeof autor === 'object' ? autor : null,
+        exibirEmail: !!exibirEmail,
     };
 
     portfolios.push(novo);

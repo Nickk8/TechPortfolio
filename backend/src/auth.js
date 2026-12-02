@@ -17,6 +17,26 @@ function formatUsername(name) {
         .replace(/[^a-z0-9]/g, '');
 }
 
+const PROFILES_FILE = path.join(__dirname, 'data', 'perfis.json');
+const PROFILE_FIELDS = { instituicao: 150, curso: 120, anoSerie: 40, cidade: 80, bio: 400 };
+
+function loadProfiles() {
+    try {
+        return fs.existsSync(PROFILES_FILE) ? JSON.parse(fs.readFileSync(PROFILES_FILE, 'utf-8') || '{}') : {};
+    } catch {
+        return {};
+    }
+}
+
+function saveProfiles(profiles) {
+    try {
+        fs.mkdirSync(path.dirname(PROFILES_FILE), { recursive: true });
+        fs.writeFileSync(PROFILES_FILE, JSON.stringify(profiles, null, 2), 'utf-8');
+    } catch (err) {
+        console.error('Erro ao salvar perfis.json:', err);
+    }
+}
+
 function toUser(row) {
     return {
         id: row.id,
@@ -29,6 +49,7 @@ function toUser(row) {
         cidade: row.cidade || '',
         bio: row.bio || '',
         papel: row.papel || 'Estudante',
+        ...(row.senha_hash !== undefined || row.login !== undefined ? loadProfiles()[row.id] || {} : {}),
     };
 }
 
@@ -118,11 +139,11 @@ router.post('/cadastro', async (req, res) => {
             username: login,
             email: emailLower,
             senha: String(senha),
-            instituicao: instituicao || 'Ensino Médio',
+            instituicao: instituicao || '',
             curso: curso || '',
-            anoSerie: anoSerie || '1º Ano',
-            cidade: 'Brasil',
-            bio: `Estudante na instituição ${instituicao || 'de ensino'}.`,
+            anoSerie: anoSerie || '',
+            cidade: '',
+            bio: '',
             papel: 'Estudante',
             criadoEm: new Date().toISOString(),
         };
@@ -281,6 +302,50 @@ router.get('/me', async (req, res) => {
         const user = users.find(u => String(u.id) === String(decoded.id));
         if (user) {
             return res.json(toUser(user));
+        }
+
+        res.status(404).json({ erro: 'Usuário não encontrado.' });
+    } catch {
+        res.status(401).json({ erro: 'Não autenticado.' });
+    }
+});
+
+// ── ATUALIZAR PERFIL (PUT /perfil) ──────────────────────────────────
+router.put('/perfil', async (req, res) => {
+    try {
+        const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+        if (!token) {
+            return res.status(401).json({ erro: 'Não autenticado.' });
+        }
+        const decoded = jwt.verify(token, JWT_SECRET);
+
+        const changes = {};
+        for (const [field, max] of Object.entries(PROFILE_FIELDS)) {
+            if (req.body[field] !== undefined) {
+                changes[field] = String(req.body[field]).trim().slice(0, max);
+            }
+        }
+
+        // 1. Usuários do users.json
+        const users = loadUsersJson();
+        const idx = users.findIndex(u => String(u.id) === String(decoded.id));
+        if (idx >= 0) {
+            users[idx] = { ...users[idx], ...changes };
+            saveUsersJson(users);
+            return res.json({ mensagem: 'Perfil atualizado.', usuario: toUser(users[idx]) });
+        }
+
+        // 2. Usuários do PostgreSQL: campos extras ficam em perfis.json
+        try {
+            const result = await pool.query('SELECT * FROM public.aluno WHERE id = $1', [decoded.id]);
+            if (result.rowCount > 0) {
+                const profiles = loadProfiles();
+                profiles[decoded.id] = { ...(profiles[decoded.id] || {}), ...changes };
+                saveProfiles(profiles);
+                return res.json({ mensagem: 'Perfil atualizado.', usuario: toUser(result.rows[0]) });
+            }
+        } catch (dbErr) {
+            // banco indisponível
         }
 
         res.status(404).json({ erro: 'Usuário não encontrado.' });

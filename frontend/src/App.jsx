@@ -17,10 +17,12 @@ import PortfolioDetalhePage from './pages/PortfolioDetalhePage';
 function AppLayout({ children, searchValue, onSearchChange }) {
   return (
     <div className="app-layout">
+      <a href="#conteudo" className="skip-link">Pular para o conteúdo</a>
+      <div className="ambient" aria-hidden="true" />
       <Sidebar />
       <div className="main-content">
         <Topbar searchValue={searchValue} onSearchChange={onSearchChange} />
-        {children}
+        <main id="conteudo" tabIndex={-1}>{children}</main>
         <Footer />
       </div>
     </div>
